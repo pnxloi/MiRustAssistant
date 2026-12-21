@@ -1,0 +1,7 @@
+# Core runtime & MiRust compiler dependency
+antlr4-python3-runtime==4.13.2
+python-dotenv>=1.0.1
+httpx>=0.27.0
+
+# Testing
+pytest==8.2.2

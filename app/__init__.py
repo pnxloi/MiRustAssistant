@@ -1,0 +1,1 @@
+"""MiRustAssistant online application package."""
