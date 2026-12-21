@@ -22,8 +22,6 @@ from pathlib import Path
 import re
 from typing import Dict, List, Optional
 
-from pypdf import PdfReader
-
 from app.compiler_bridge import get_knowledge_paths
 from app.config import settings
 from rag.models import Document
@@ -277,6 +275,8 @@ def _split_large_section(text: str, max_chars: int = 1600) -> List[str]:
 
 def chunk_spec_pdf(path: Path) -> List[Document]:
     """Extract and chunk language_spec_v1.0.pdf by numbered section headings."""
+    from pypdf import PdfReader
+
     reader = PdfReader(str(path))
     pages_text = [(page.extract_text() or "").strip() for page in reader.pages]
     full_text = "\n\n".join(p for p in pages_text if p)
