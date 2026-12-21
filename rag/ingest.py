@@ -320,10 +320,9 @@ def collect_documents(mirust_path: Optional[Path] = None) -> List[Document]:
 def build_index(
     index_dir: Optional[Path] = None,
     mirust_path: Optional[Path] = None,
+    use_vector: bool = True,
 ) -> int:
-    """Build chunks.json and the persistent ChromaDB vector index."""
-    import chromadb
-
+    """Build chunks.json and (optionally) the persistent ChromaDB vector index."""
     target_dir = (index_dir or settings.rag_index_dir).resolve()
     target_dir.mkdir(parents=True, exist_ok=True)
 
@@ -336,7 +335,11 @@ def build_index(
         encoding="utf-8",
     )
 
+    if not use_vector:
+        return len(docs)
+
     # 2. Persist vector embeddings in ChromaDB
+    import chromadb
     chroma_dir = target_dir / "chroma"
     client = chromadb.PersistentClient(path=str(chroma_dir))
     try:
@@ -366,5 +369,9 @@ def build_index(
 
 
 if __name__ == "__main__":
-    count = build_index()
-    print(f"Built MiRust RAG index with {count} structured chunks in '{settings.rag_index_dir}'.")
+    import os
+
+    use_vec = os.getenv("RAG_USE_VECTOR", "true").lower() not in {"0", "false", "no"}
+    count = build_index(use_vector=use_vec)
+    mode_label = "BM25 + ChromaDB" if use_vec else "BM25-only"
+    print(f"Built MiRust RAG index ({mode_label}) with {count} structured chunks in '{settings.rag_index_dir}'.")

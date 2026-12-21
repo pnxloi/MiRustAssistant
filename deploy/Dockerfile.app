@@ -36,8 +36,10 @@ RUN pip install --no-cache-dir -r /workspace/MiRustAssistant/requirements.txt an
     cd /workspace/MiRust && \
     ANTLR4_TOOLS_ANTLR_VERSION=4.13.2 python src/run.py gen
 
-# Build structured RAG Knowledge Base index (BM25 + ChromaDB)
+# Build structured RAG Knowledge Base index (set RAG_USE_VECTOR=false for 512MB RAM free tiers)
 WORKDIR /workspace/MiRustAssistant
+ARG RAG_USE_VECTOR=false
+ENV RAG_USE_VECTOR=${RAG_USE_VECTOR}
 RUN python -m rag.ingest
 
 EXPOSE 8501

@@ -11,6 +11,7 @@ Run with:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Dict, List
 
@@ -55,10 +56,11 @@ def _load_examples() -> Dict[str, str]:
 
 @st.cache_resource(show_spinner="Loading RAG index...")
 def _get_retriever() -> HybridRAGRetriever:
+    use_vec = os.getenv("RAG_USE_VECTOR", "true").lower() not in {"0", "false", "no"}
     chunks_file = settings.rag_index_dir / "chunks.json"
     if not chunks_file.is_file():
-        build_index(index_dir=settings.rag_index_dir)
-    return HybridRAGRetriever(index_dir=settings.rag_index_dir, use_vector=True)
+        build_index(index_dir=settings.rag_index_dir, use_vector=use_vec)
+    return HybridRAGRetriever(index_dir=settings.rag_index_dir, use_vector=use_vec)
 
 
 def _get_orchestrator(base_url: str, model: str) -> AssistantOrchestrator:
