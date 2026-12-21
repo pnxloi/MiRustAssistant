@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import sys
-from typing import Dict, List
+from typing import Dict
 
 _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PROJECT_ROOT not in sys.path:
@@ -51,7 +51,8 @@ MODE_LABELS: Dict[TaskMode, str] = {
 
 FIXED_LAYOUT_CSS = """
 <style>
-/* Hide sidebar and top decoration bar */
+/* Hide Streamlit top header bar, sidebar, and footer completely */
+header[data-testid="stHeader"],
 [data-testid="stSidebar"],
 [data-testid="collapsedControl"],
 [data-testid="stToolbar"],
@@ -69,10 +70,10 @@ html, body, .stApp,
     overflow: hidden !important;
 }
 
-/* Compact top/bottom padding to maximize usable workspace */
+/* Clean full-bleed workspace padding */
 [data-testid="stMainBlockContainer"],
 .block-container {
-    padding: 0.65rem 1.25rem 0.5rem 1.25rem !important;
+    padding: 0.9rem 1.25rem 0.6rem 1.25rem !important;
     max-width: 100% !important;
 }
 
@@ -97,7 +98,7 @@ def _load_examples() -> Dict[str, str]:
     return items
 
 
-@st.cache_resource(show_spinner="Loading RAG index...")
+@st.cache_resource(show_spinner=False)
 def _get_retriever() -> HybridRAGRetriever:
     use_vec = os.getenv("RAG_USE_VECTOR", "true").lower() not in {"0", "false", "no"}
     chunks_file = settings.rag_index_dir / "chunks.json"
@@ -140,12 +141,11 @@ def main() -> None:
         st.session_state["compiler_output"] = None
     if "chat_history" not in st.session_state:
         st.session_state["chat_history"] = []
+    if "gpu_warmed" not in st.session_state:
+        st.session_state["gpu_warmed"] = False
 
     examples = _load_examples()
     example_names = ["(Custom / Current)"] + list(examples.keys())
-
-    # Compact header bar
-    st.markdown("#### MiRust Language Playground & AI Assistant")
 
     left_col, right_col = st.columns([1.05, 1.0], gap="medium")
 
@@ -171,7 +171,7 @@ def main() -> None:
         st.session_state["editor_code"] = st.text_area(
             "Source Code (.mr)",
             value=st.session_state["editor_code"],
-            height=390,
+            height=430,
             label_visibility="collapsed",
         )
 
@@ -180,7 +180,7 @@ def main() -> None:
         if run_clicked:
             st.session_state["compiler_output"] = run_code(st.session_state["editor_code"])
 
-        output_box = st.container(height=165, border=True)
+        output_box = st.container(height=180, border=True)
         with output_box:
             if st.session_state["compiler_output"] is not None:
                 _render_compiler_result(st.session_state["compiler_output"])
@@ -200,10 +200,13 @@ def main() -> None:
         with run_col:
             auto_run = st.checkbox("Auto-run", value=True)
 
-        chat_box = st.container(height=495, border=True)
+        chat_box = st.container(height=550, border=True)
+        prompt = st.chat_input("Ask MiRustAssistant in English...")
+
         with chat_box:
-            if not st.session_state["chat_history"]:
+            if not st.session_state["chat_history"] and not prompt:
                 st.caption("Ask MiRustAssistant in English. Generated code is automatically verified by the MiRust compiler.")
+
             for idx, item in enumerate(st.session_state["chat_history"]):
                 with st.chat_message(item["role"]):
                     st.markdown(item["content"])
@@ -223,47 +226,52 @@ def main() -> None:
                             with st.expander("JVM Output", expanded=True):
                                 st.code(run_res.get("stdout") or "(no output)", language="text")
 
-                        sources: List[str] = meta.get("retrieved_sources") or []
-                        if sources:
-                            with st.expander("RAG References"):
-                                for src in sources:
-                                    st.markdown(f"- {src}")
-
                         if meta.get("code"):
                             if st.button("Send Code to Editor", key=f"load_code_{idx}"):
                                 st.session_state["editor_code"] = meta["code"]
                                 st.rerun()
 
-        prompt = st.chat_input("Ask MiRustAssistant in English...")
-        if prompt:
-            st.session_state["chat_history"].append({"role": "user", "content": prompt})
-            source_for_mode = (
-                st.session_state["editor_code"] if mode in {"debug", "explain_error"} else None
-            )
-            try:
-                with st.spinner("Retrieving context, generating, and verifying with MiRust compiler..."):
-                    orch = _get_orchestrator()
-                    resp = orch.handle(
-                        user_input=prompt,
-                        mode=mode,
-                        source_code=source_for_mode,
-                        auto_run=auto_run,
-                    )
-                st.session_state["chat_history"].append(
-                    {
-                        "role": "assistant",
-                        "content": resp.answer,
-                        "meta": resp.to_dict(),
-                    }
+            # Handle new prompt directly inside chat_box so loading status appears in the chat
+            if prompt:
+                st.session_state["chat_history"].append({"role": "user", "content": prompt})
+                with st.chat_message("user"):
+                    st.markdown(prompt)
+
+                source_for_mode = (
+                    st.session_state["editor_code"] if mode in {"debug", "explain_error"} else None
                 )
-            except Exception as err:
-                st.session_state["chat_history"].append(
-                    {
-                        "role": "assistant",
-                        "content": f"**Error contacting LLM/RAG backend:** `{err}`",
-                    }
+                wait_msg = (
+                    "Please wait a moment — waking up the GPU server for the first request (~30–60s) and verifying with the MiRust compiler..."
+                    if not st.session_state["gpu_warmed"]
+                    else "Generating and verifying with the MiRust compiler..."
                 )
-            st.rerun()
+
+                with st.chat_message("assistant"):
+                    with st.spinner(wait_msg):
+                        try:
+                            orch = _get_orchestrator()
+                            resp = orch.handle(
+                                user_input=prompt,
+                                mode=mode,
+                                source_code=source_for_mode,
+                                auto_run=auto_run,
+                            )
+                            st.session_state["gpu_warmed"] = True
+                            st.session_state["chat_history"].append(
+                                {
+                                    "role": "assistant",
+                                    "content": resp.answer,
+                                    "meta": resp.to_dict(),
+                                }
+                            )
+                        except Exception as err:
+                            st.session_state["chat_history"].append(
+                                {
+                                    "role": "assistant",
+                                    "content": f"**Error contacting assistant backend:** `{err}`",
+                                }
+                            )
+                st.rerun()
 
 
 if __name__ == "__main__":
