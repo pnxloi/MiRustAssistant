@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV JAVA_HOME=/usr/lib/jvm/default-java
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
 ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/workspace/MiRustAssistant
 ENV MIRUST_PATH=/workspace/MiRust
 ENV COMPILER_TIMEOUT=5.0
 ENV PORT=8501
