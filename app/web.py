@@ -1,8 +1,8 @@
 """
 MiRust Web Playground & AI Programming Assistant (Streamlit).
 
-Two-pane interface:
-  - Left pane : MiRust source editor with direct Check / Run on the JVM + example loader.
+Fixed-viewport 2-column interface (no page scroll; only editor, output, and chat scroll):
+  - Left pane : MiRust source editor with inline example loader and Check / Run on JVM.
   - Right pane: MiRust AI Assistant (English) powered by Fine-tuned 3B + RAG + Self-Fix.
 
 Run with:
@@ -49,6 +49,44 @@ MODE_LABELS: Dict[TaskMode, str] = {
     "qa": "Quick Q&A",
 }
 
+FIXED_LAYOUT_CSS = """
+<style>
+/* Hide sidebar and top decoration bar */
+[data-testid="stSidebar"],
+[data-testid="collapsedControl"],
+[data-testid="stToolbar"],
+#MainMenu,
+footer {
+    display: none !important;
+}
+
+/* Lock outer page viewport so only inner boxes scroll */
+html, body, .stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"] {
+    height: 100vh !important;
+    max-height: 100vh !important;
+    overflow: hidden !important;
+}
+
+/* Compact top/bottom padding to maximize usable workspace */
+[data-testid="stMainBlockContainer"],
+.block-container {
+    padding: 0.65rem 1.25rem 0.5rem 1.25rem !important;
+    max-width: 100% !important;
+}
+
+/* Monospace code editor with internal scroll */
+textarea[aria-label="Source Code (.mr)"] {
+    font-family: "JetBrains Mono", "Fira Code", Consolas, monospace !important;
+    font-size: 0.9rem !important;
+    line-height: 1.45 !important;
+    overflow-y: auto !important;
+    resize: none !important;
+}
+</style>
+"""
+
 
 def _load_examples() -> Dict[str, str]:
     examples_dir: Path = get_knowledge_paths()["examples_dir"]
@@ -68,8 +106,8 @@ def _get_retriever() -> HybridRAGRetriever:
     return HybridRAGRetriever(index_dir=settings.rag_index_dir, use_vector=use_vec)
 
 
-def _get_orchestrator(base_url: str, model: str) -> AssistantOrchestrator:
-    llm = VLLMClient(base_url=base_url, model=model)
+def _get_orchestrator() -> AssistantOrchestrator:
+    llm = VLLMClient(base_url=settings.llm_base_url, model=settings.llm_model)
     retriever = _get_retriever()
     return AssistantOrchestrator(llm=llm, retriever=retriever)
 
@@ -89,8 +127,12 @@ def _render_compiler_result(res: Dict) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="MiRust Playground & AI Assistant", layout="wide")
-    st.title("MiRust Language Playground & AI Assistant")
+    st.set_page_config(
+        page_title="MiRust Playground & AI Assistant",
+        layout="wide",
+        initial_sidebar_state="collapsed",
+    )
+    st.markdown(FIXED_LAYOUT_CSS, unsafe_allow_html=True)
 
     if "editor_code" not in st.session_state:
         st.session_state["editor_code"] = DEFAULT_CODE
@@ -99,58 +141,55 @@ def main() -> None:
     if "chat_history" not in st.session_state:
         st.session_state["chat_history"] = []
 
-    # Sidebar: endpoint config & example loader
-    with st.sidebar:
-        st.header("Configuration")
-        llm_url = st.text_input("vLLM Endpoint URL", value=settings.llm_base_url)
-        llm_model = st.text_input("Model Name", value=settings.llm_model)
-        st.caption(f"MiRust repo: `{settings.mirust_path}`")
+    examples = _load_examples()
+    example_names = ["(Custom / Current)"] + list(examples.keys())
 
-        st.divider()
-        st.header("Load Verified Example")
-        examples = _load_examples()
-        if examples:
-            selected = st.selectbox("Choose `.mr` example", list(examples.keys()))
-            if st.button("Load into Editor", use_container_width=True):
-                st.session_state["editor_code"] = examples[selected]
+    # Compact header bar
+    st.markdown("#### MiRust Language Playground & AI Assistant")
+
+    left_col, right_col = st.columns([1.05, 1.0], gap="medium")
+
+    # Left column: Inline Example Loader + Editor + Scrollable Output Box
+    with left_col:
+        ex_col, load_col, chk_col, run_col = st.columns([2.2, 0.8, 0.9, 1.0])
+        with ex_col:
+            selected_example = st.selectbox(
+                "Example",
+                options=example_names,
+                label_visibility="collapsed",
+            )
+        with load_col:
+            if st.button("Load", use_container_width=True, disabled=(selected_example == "(Custom / Current)")):
+                st.session_state["editor_code"] = examples[selected_example]
                 st.session_state["compiler_output"] = None
                 st.rerun()
+        with chk_col:
+            check_clicked = st.button("Check", use_container_width=True)
+        with run_col:
+            run_clicked = st.button("Run (JVM)", type="primary", use_container_width=True)
 
-        st.divider()
-        if st.button("Rebuild RAG Index", use_container_width=True):
-            with st.spinner("Indexing MiRust knowledge base..."):
-                count = build_index(index_dir=settings.rag_index_dir)
-                _get_retriever.clear()
-            st.success(f"Indexed {count} structured chunks.")
-
-    left_col, right_col = st.columns([1.05, 1.0], gap="large")
-
-    # Left column: Editor + direct JVM Check / Run
-    with left_col:
-        st.subheader("MiRust Editor")
         st.session_state["editor_code"] = st.text_area(
             "Source Code (.mr)",
             value=st.session_state["editor_code"],
-            height=420,
+            height=390,
             label_visibility="collapsed",
         )
 
-        btn_check, btn_run = st.columns(2)
-        with btn_check:
-            if st.button("Check Syntax & Types", use_container_width=True):
-                st.session_state["compiler_output"] = check_code(st.session_state["editor_code"])
-        with btn_run:
-            if st.button("Compile & Run (JVM)", type="primary", use_container_width=True):
-                st.session_state["compiler_output"] = run_code(st.session_state["editor_code"])
+        if check_clicked:
+            st.session_state["compiler_output"] = check_code(st.session_state["editor_code"])
+        if run_clicked:
+            st.session_state["compiler_output"] = run_code(st.session_state["editor_code"])
 
-        if st.session_state["compiler_output"] is not None:
-            st.markdown("**Compiler Output**")
-            _render_compiler_result(st.session_state["compiler_output"])
+        output_box = st.container(height=165, border=True)
+        with output_box:
+            if st.session_state["compiler_output"] is not None:
+                _render_compiler_result(st.session_state["compiler_output"])
+            else:
+                st.caption("Compiler & JVM output will appear here.")
 
-    # Right column: AI Assistant Chat
+    # Right column: Mode Controls + Scrollable Chatbox + Fixed Input
     with right_col:
-        st.subheader("MiRust AI Assistant")
-        mode_col, run_col = st.columns([2, 1])
+        mode_col, run_col = st.columns([2.4, 1.0])
         with mode_col:
             mode: TaskMode = st.selectbox(
                 "Mode",
@@ -161,10 +200,10 @@ def main() -> None:
         with run_col:
             auto_run = st.checkbox("Auto-run", value=True)
 
-        st.caption("Ask in English. Code responses are automatically checked by the MiRust compiler.")
-
-        chat_box = st.container(height=420)
+        chat_box = st.container(height=495, border=True)
         with chat_box:
+            if not st.session_state["chat_history"]:
+                st.caption("Ask MiRustAssistant in English. Generated code is automatically verified by the MiRust compiler.")
             for idx, item in enumerate(st.session_state["chat_history"]):
                 with st.chat_message(item["role"]):
                     st.markdown(item["content"])
@@ -203,7 +242,7 @@ def main() -> None:
             )
             try:
                 with st.spinner("Retrieving context, generating, and verifying with MiRust compiler..."):
-                    orch = _get_orchestrator(llm_url, llm_model)
+                    orch = _get_orchestrator()
                     resp = orch.handle(
                         user_input=prompt,
                         mode=mode,
