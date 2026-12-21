@@ -1,14 +1,13 @@
-# Dockerfile for MiRustAssistant Web Playground + MiRust JVM Compiler
-# Build from the parent directory containing both MiRust/ and MiRustAssistant/:
-#   docker build -f MiRustAssistant/deploy/Dockerfile.app -t mirust-assistant .
-# Run:
-#   docker run -p 8501:8501 -e LLM_BASE_URL=https://<your-vllm-endpoint>/v1 mirust-assistant
+# Dockerfile for MiRustAssistant Web Playground + MiRust JVM Compiler (Render-ready)
+# Build context: MiRustAssistant repository root
+# Optional build arg if MiRust repo is private: GITHUB_TOKEN
 
 FROM python:3.11-slim
 
-# Install Java 17 JRE (required for ANTLR4 generation, Jasmin assembly, and JVM execution)
+# Install Java 17 JRE + git (for cloning MiRust compiler repo during build)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     openjdk-17-jre-headless \
+    git \
     && rm -rf /var/lib/apt/lists/*
 
 # Explicit JAVA_HOME for container reliability
@@ -17,22 +16,30 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 ENV PYTHONUNBUFFERED=1
 ENV MIRUST_PATH=/workspace/MiRust
 ENV COMPILER_TIMEOUT=5.0
+ENV PORT=8501
 
 WORKDIR /workspace
 
-# Copy both repositories
-COPY MiRust /workspace/MiRust
-COPY MiRustAssistant /workspace/MiRustAssistant
+# Copy MiRustAssistant repo (build context)
+COPY . /workspace/MiRustAssistant
 
-# Install dependencies & generate MiRust ANTLR4 Lexer/Parser
+# Clone companion MiRust compiler repo (supports public or private via GITHUB_TOKEN build arg)
+ARG GITHUB_TOKEN=""
+RUN if [ -n "$GITHUB_TOKEN" ]; then \
+        git clone --depth 1 "https://pnxloi:${GITHUB_TOKEN}@github.com/pnxloi/MiRust.git" /workspace/MiRust; \
+    else \
+        git clone --depth 1 "https://github.com/pnxloi/MiRust.git" /workspace/MiRust; \
+    fi
+
+# Install Python dependencies & generate MiRust ANTLR4 Lexer/Parser
 RUN pip install --no-cache-dir -r /workspace/MiRustAssistant/requirements.txt antlr4-tools && \
     cd /workspace/MiRust && \
     ANTLR4_TOOLS_ANTLR_VERSION=4.13.2 python src/run.py gen
 
-# Build the structured RAG Knowledge Base index
+# Build structured RAG Knowledge Base index (BM25 + ChromaDB)
 WORKDIR /workspace/MiRustAssistant
 RUN python -m rag.ingest
 
 EXPOSE 8501
 
-CMD ["streamlit", "run", "app/web.py", "--server.address=0.0.0.0", "--server.port=8501"]
+CMD ["sh", "-c", "streamlit run app/web.py --server.address=0.0.0.0 --server.port=${PORT:-8501} --server.headless=true"]
