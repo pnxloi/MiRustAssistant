@@ -7,9 +7,11 @@
 ![RAG](https://img.shields.io/badge/RAG-BM25%20%2B%20ChromaDB-009688)
 ![UI](https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white)
 ![Serving](https://img.shields.io/badge/Serving-vLLM%20Serverless%20GPU-1F2937)
+[![Live Playground](https://img.shields.io/badge/Live%20Demo-mirustassistant.onrender.com-22C55E)](https://mirustassistant.onrender.com)
 
 An open-source AI Programming Assistant specialized for the **MiRust** programming language — combining **LoRA Fine-tuning**, **Structure-Aware Hybrid RAG**, and **Compiler-in-the-loop Self-Fix** verified directly by the deterministic MiRust JVM compiler.
 
+> **Live Web Playground:** [https://mirustassistant.onrender.com](https://mirustassistant.onrender.com) *(first AI request may take ~30–60s to wake up the Scale-to-Zero GPU)*  
 > **Companion Compiler Repository:** [pnxloi/MiRust](https://github.com/pnxloi/MiRust)  
 > *(The MiRust language specification and compiler framework originate from the Principles of Programming Languages (CO3005) course.)*
 
@@ -124,15 +126,17 @@ streamlit run app/web.py
 ```bash
 modal volume create mirust-model-vol
 modal volume put mirust-model-vol /path/to/merged_model /model
+modal secret create mirust-vllm-secret VLLM_API_KEY="<your-secret-api-key>"
 modal deploy deploy/modal_vllm.py
 ```
 
-### 5. Deploy Web Playground Container (Docker)
-Build from the parent directory containing both `MiRust/` and `MiRustAssistant/`:
+### 5. Deploy Web Playground Container (Docker / Render)
+Build from the `MiRustAssistant` repository root (the Dockerfile automatically clones `pnxloi/MiRust`, installs Java JRE, generates ANTLR4 parser, and builds the RAG index):
 ```bash
-docker build -f MiRustAssistant/deploy/Dockerfile.app -t mirust-assistant .
+docker build -f deploy/Dockerfile.app -t mirust-assistant .
 docker run -p 8501:8501 \
   -e LLM_BASE_URL="https://<your-modal-endpoint>/v1" \
+  -e LLM_API_KEY="<your-secret-api-key>" \
   -e LLM_MODEL="mirust-qwen2.5-coder-3b" \
   mirust-assistant
 ```
