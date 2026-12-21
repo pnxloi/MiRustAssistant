@@ -21,7 +21,7 @@ def load_code_eval_samples(val_jsonl: Path) -> List[Dict[str, Any]]:
         if not line.strip():
             continue
         item = json.loads(line)
-        if item.get("task") in {"generate", "debug"}:
+        if item.get("task") in {"generate", "debug", "convert"}:
             samples.append(item)
     return samples
 
