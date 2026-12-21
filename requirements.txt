@@ -8,5 +8,8 @@ pypdf>=5.0.0
 rank-bm25>=0.2.2
 chromadb>=0.5.0
 
+# Web Playground UI
+streamlit>=1.39.0
+
 # Testing
 pytest==8.2.2
