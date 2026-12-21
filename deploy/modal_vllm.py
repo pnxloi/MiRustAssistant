@@ -15,6 +15,7 @@ Set `LLM_BASE_URL=https://<workspace>--mirust-vllm-serve.modal.run/v1` in `.env`
 
 from __future__ import annotations
 
+import os
 import subprocess
 import modal
 
@@ -35,12 +36,15 @@ vllm_image = (
 @app.function(
     image=vllm_image,
     gpu="T4",
+    max_containers=1,          # Hard cap: never scale beyond 1 T4 GPU
     volumes={"/models": model_volume},
-    scaledown_window=120,  # Scale to 0 after 2 minutes of inactivity (zero idle cost)
+    secrets=[modal.Secret.from_name("mirust-vllm-secret")],
+    scaledown_window=120,      # Scale to 0 after 2 minutes of inactivity
     timeout=600,
 )
 @modal.web_server(port=8000, startup_timeout=300)
 def serve() -> None:
+    api_key = os.environ["VLLM_API_KEY"]
     cmd = [
         "python",
         "-m",
@@ -49,6 +53,8 @@ def serve() -> None:
         MODEL_DIR,
         "--served-model-name",
         SERVED_MODEL_NAME,
+        "--api-key",
+        api_key,
         "--dtype",
         "half",
         "--max-model-len",
