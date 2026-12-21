@@ -211,7 +211,7 @@ def main() -> None:
                 with st.chat_message(item["role"]):
                     st.markdown(item["content"])
                     meta = item.get("meta")
-                    if meta:
+                    if meta and meta.get("mode") in {"generate", "debug", "convert"}:
                         if meta.get("verified"):
                             st.success(f"Compiler Verified (self-fix rounds: {meta['fix_rounds']})")
                         elif meta.get("check_result") and not meta["check_result"].get("ok"):
