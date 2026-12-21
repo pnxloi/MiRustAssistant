@@ -4,9 +4,9 @@
 
 FROM python:3.11-slim
 
-# Install Java 17 JRE + git (for cloning MiRust compiler repo during build)
+# Install Java JRE + git (for cloning MiRust compiler repo during build)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    openjdk-17-jre-headless \
+    default-jre-headless \
     git \
     && rm -rf /var/lib/apt/lists/*
 
