@@ -13,6 +13,8 @@ An open-source AI Programming Assistant specialized for the **MiRust** programmi
 > **Live Web Playground:** [https://mirustassistant.onrender.com](https://mirustassistant.onrender.com)  
 > **Companion Compiler Repository:** [pnxloi/MiRust](https://github.com/pnxloi/MiRust)
 
+![MiRust Web Playground](docs/playground.png)
+
 ---
 
 ## Key Features
